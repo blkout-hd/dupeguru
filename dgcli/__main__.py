@@ -13,7 +13,7 @@ def _size(s: str) -> int:
     return int(s)
 
 
-def _emit(obj, out):
+def _emit(obj, out=None):
     text = json.dumps(obj, indent=1)
     if out:
         with open(out, "w", encoding="utf-8") as fh:
@@ -34,11 +34,15 @@ def main(argv=None) -> int:
     e = sub.add_parser("enrich")
     e.add_argument("scan_json")
     e.add_argument("--out")
-    a = sub.add_parser("apply")
-    a.add_argument("decisions_json")
+    a = sub.add_parser("apply", help="move approved dupes into quarantine (never deletes)")
+    a.add_argument("plan_json", help='{"groups":[{"approved":true,"keeper":{...},"remove":[{...}]}]}')
     a.add_argument("--quarantine-dir", required=True)
-    u = sub.add_parser("undo")
-    u.add_argument("manifest")
+    a.add_argument("--allowed-root", action="append", required=True)
+    a.add_argument("--dry-run", action="store_true")
+    r = sub.add_parser("recover", help="resolve an interrupted apply run")
+    r.add_argument("run_dir")
+    u = sub.add_parser("undo", help="restore a quarantine run")
+    u.add_argument("run_dir")
     args = ap.parse_args(argv)
 
     if args.cmd == "scan":
@@ -49,12 +53,15 @@ def main(argv=None) -> int:
         with open(args.scan_json, encoding="utf-8") as fh:
             _emit(enrich(json.load(fh)), args.out)
     elif args.cmd == "apply":
-        from dgcli.apply import quarantine
-        with open(args.decisions_json, encoding="utf-8") as fh:
-            _emit(quarantine(json.load(fh), args.quarantine_dir), None)
+        from dgcli.quarantine import apply_plan
+        with open(args.plan_json, encoding="utf-8") as fh:
+            _emit(apply_plan(json.load(fh), args.quarantine_dir, args.allowed_root, args.dry_run))
+    elif args.cmd == "recover":
+        from dgcli.quarantine import recover
+        _emit(recover(args.run_dir))
     elif args.cmd == "undo":
-        from dgcli.apply import undo
-        _emit(undo(args.manifest), None)
+        from dgcli.quarantine import undo
+        _emit(undo(args.run_dir))
     return 0
 
 
